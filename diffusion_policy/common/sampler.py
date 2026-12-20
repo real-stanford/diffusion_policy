@@ -43,6 +43,8 @@ def create_indices(
             indices.append([
                 buffer_start_idx, buffer_end_idx, 
                 sample_start_idx, sample_end_idx])
+    if len(indices) == 0:
+        return np.empty((0, 4), dtype=np.int64)
     indices = np.array(indices)
     return indices
 
