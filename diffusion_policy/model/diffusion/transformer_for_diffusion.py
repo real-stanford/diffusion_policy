@@ -111,6 +111,7 @@ class TransformerForDiffusion(ModuleAttrMixin):
             )
 
         # attention mask
+        self.register_buffer("cond_mask", None, persistent=False)
         if causal_attn:
             # causal mask to ensure that attention is only applied to the left in the input sequence
             # torch.nn.Transformer uses additive mask as opposed to multiplicative mask in minGPT
@@ -122,6 +123,10 @@ class TransformerForDiffusion(ModuleAttrMixin):
             
             if time_as_cond and obs_as_cond:
                 S = T_cond
+                if n_cond_layers > 0:
+                    # Otherwise future observations can reach earlier actions
+                    # through the time token or an earlier observation token.
+                    self.cond_mask = nn.Transformer.generate_square_subsequent_mask(S)
                 t, s = torch.meshgrid(
                     torch.arange(T),
                     torch.arange(S),
@@ -317,7 +322,10 @@ class TransformerForDiffusion(ModuleAttrMixin):
                 :, :tc, :
             ]  # each position maps to a (learnable) vector
             x = self.drop(cond_embeddings + position_embeddings)
-            x = self.encoder(x)
+            if self.cond_mask is not None:
+                x = self.encoder(x, mask=self.cond_mask)
+            else:
+                x = self.encoder(x)
             memory = x
             # (B,T_cond,n_emb)
             
