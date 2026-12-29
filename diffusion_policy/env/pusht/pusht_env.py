@@ -8,6 +8,8 @@ import pymunk
 import pymunk.pygame_util
 from pymunk.vec2d import Vec2d
 import shapely.geometry as sg
+from shapely.affinity import affine_transform
+from shapely.ops import unary_union
 import cv2
 import skimage.transform as st
 from diffusion_policy.env.pusht.pymunk_override import DrawOptions
@@ -17,13 +19,15 @@ def pymunk_to_shapely(body, shapes):
     geoms = list()
     for shape in shapes:
         if isinstance(shape, pymunk.shapes.Poly):
-            verts = [body.local_to_world(v) for v in shape.get_vertices()]
-            verts += [verts[0]]
-            geoms.append(sg.Polygon(verts))
+            geoms.append(sg.Polygon(shape.get_vertices()))
         else:
             raise RuntimeError(f'Unsupported shape type {type(shape)}')
-    geom = sg.MultiPolygon(geoms)
-    return geom
+
+    # Merge the shared edge of the T before rotation can introduce gaps or overlaps.
+    geom = unary_union(geoms)
+    c, s = body.rotation_vector
+    x, y = body.local_to_world((0, 0))
+    return affine_transform(geom, [c, -s, s, c, x, y])
 
 class PushTEnv(gym.Env):
     metadata = {"render.modes": ["human", "rgb_array"], "video.frames_per_second": 10}
